@@ -53,7 +53,7 @@ export interface NodeConfig {
   /** Matches created per minute across every caller together; see `RateLimiters.matchCreation`. */
   matchCreationRateLimitPerMinute: number
   /**
-   * Days after which a finished or abandoned match is deleted with everything it owns. 0 keeps
+   * Days after which a finished match, or a lobby its host closed, is deleted with everything it owns. 0 keeps
    * them forever, which a long-lived server will feel in its database size.
    */
   retentionDays: number

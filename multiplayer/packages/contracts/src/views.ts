@@ -37,7 +37,7 @@ import { matchSettingsSchema } from './settings'
  * ```
  */
 
-export const matchStatusSchema = picklist(['lobby', 'running', 'desynced', 'finished', 'abandoned'])
+export const matchStatusSchema = picklist(['lobby', 'running', 'desynced', 'finished', 'closed'])
 export const playerStatusSchema = picklist([
   'active',
   'takeoverPending',

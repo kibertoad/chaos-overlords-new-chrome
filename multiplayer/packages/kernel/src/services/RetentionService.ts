@@ -1,14 +1,14 @@
 import type { MatchStatus } from '@chaos-overlords/contracts'
 import type { KernelDeps } from './deps'
 
-/** Matches that are over, and will never be played again. */
-const TERMINATED: readonly MatchStatus[] = ['finished', 'abandoned']
+/** Matches that are over, and will never be played again: played to the end, or closed as lobbies. */
+const TERMINATED: readonly MatchStatus[] = ['finished', 'closed']
 
 /** A lobby nobody ever started. It has no game in it, only a seat list and a listing slot. */
 const NEVER_STARTED: readonly MatchStatus[] = ['lobby']
 
 export interface RetentionPolicy {
-  /** Age after which a finished or abandoned match is deleted. 0 keeps them forever. */
+  /** Age after which a finished match, or a lobby its host closed, is deleted. 0 keeps them forever. */
   finishedMaxAgeMs: number
   /**
    * Age after which a lobby that was never started is deleted. 0 keeps them forever.

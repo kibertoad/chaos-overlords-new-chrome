@@ -31,6 +31,10 @@ characters without disturbing the player-name field.
   - [Timer](#timer)
 - [Bug reports: the same deployment, a different database](#bug-reports-the-same-deployment-a-different-database)
 - [Retention](#retention)
+  - [Match states](#match-states)
+  - [How long a match is kept](#how-long-a-match-is-kept)
+  - [Why the windows are what they are](#why-the-windows-are-what-they-are)
+  - [Bug reports](#bug-reports)
 - [Security model](#security-model)
 - [What the server does and does not defend against](#what-the-server-does-and-does-not-defend-against)
 - [Two languages, one contract](#two-languages-one-contract)
@@ -359,31 +363,70 @@ HTTP buffer.
 A coordination server accumulates rows with no second use: a finished match's order documents, a
 megabyte of snapshot per desync, the lobby someone opened and never started. Every row the server
 stores belongs to exactly one retention window, and deleting a match takes everything it owns with
-it, because every child table cascades from the match row. The defaults are sized for a shared public
-server; a self-hosted one raises them through configuration, and `0` switches a window off.
+it — players, turns, orders, snapshots, events and lobby chat — because every child table cascades
+from the match row. Nothing is archived first: a deleted match is gone for good, and a player
+holding a seat in it can no longer resume it.
 
-| Window | Collects | Default |
-|---|---|---|
-| `RETENTION_DAYS` | `finished` and `abandoned` matches untouched for this long | 14 days |
-| `LOBBY_RETENTION_DAYS` | `lobby` matches nobody started, counted from creation or the last settings change | 3 days; 0 when `RETENTION_DAYS` is 0 |
-| `ABANDONED_RETENTION_DAYS` | `running`/`desynced` matches with no `active` player, silent this long | 30 days |
-| `SILENT_RETENTION_DAYS` | `running`/`desynced` matches silent this long, whatever the roster says | 3 × abandoned |
-| `BUG_REPORT_RETENTION_DAYS` | bug reports and their archives | 90 days |
+### Match states
+
+Which window applies depends on the match's status and, for a match in play, on its seats:
+
+| Status | Meaning |
+|---|---|
+| `lobby` | Created and not started yet. Players can join, leave and change the settings. |
+| `running` | Started. A match stays `running` even when every player has left, so that anyone can rejoin. |
+| `desynced` | Started and paused, because the players' clients reported different states for a turn. |
+| `finished` | Played to the end. |
+| `closed` | The host left the lobby before starting it, which ends it for everyone seated in it. Only a lobby is ever closed; a match that has started never is. |
+
+A seat is `active` while a human holds it. It stops being active when the player leaves (`left`),
+is kicked (`kicked`), or misses a deadline and the others vote on handing the seat to the computer
+(`takeoverPending`, then `computer`).
+
+An **abandoned** match is not a status. It is a `running` or `desynced` match in which no seat is
+`active` any more: nobody is in it, and nobody will come back on their own. A rejoin to one is
+refused with `match_abandoned`. Nothing ends such a match except retention.
+
+### How long a match is kept
+
+| Match | Deleted after | Counted from | Setting |
+|---|---|---|---|
+| `finished` or `closed` | 14 days | the match's last activity | `RETENTION_DAYS` |
+| `lobby` | 3 days; kept forever when `RETENTION_DAYS` is 0 | creation or the last settings change; a join does not restart it | `LOBBY_RETENTION_DAYS` |
+| Abandoned: `running`/`desynced`, no `active` seat | 30 days | the match's last activity | `ABANDONED_RETENTION_DAYS` |
+| Silent: `running`/`desynced`, whatever the seats say | 90 days (3 × the abandoned window) | the match's last activity | `SILENT_RETENTION_DAYS` |
+| A bug report and its archive | 90 days | when it was filed | `BUG_REPORT_RETENTION_DAYS` |
+
+The match's last activity is the last time a turn opened, its status changed, or a player joined or
+rejoined it. A match whose players are still taking turns is therefore never collected, however
+long it runs.
+
+The defaults are sized for a shared public server; a self-hosted one raises them through
+configuration, and `0` switches a window off (keeps those matches forever). Each window is set in
+whole days, through the same names on both runtimes: environment variables on Node, vars on the
+Worker.
+
+The cleanup job runs every minute on Node (`RETENTION_INTERVAL_MS`) and on every run of the Worker's
+cron trigger (every five minutes). Each run deletes at most `RETENTION_BATCH_SIZE` matches per window
+— 10 on a Node server using SQLite, 50 on Postgres and on the Worker — so a backlog drains over several runs, and a match can
+outlive its window by a few minutes.
+
+### Why the windows are what they are
 
 A `running` or `desynced` match is collected only under the two longer windows. The abandoned one
-is the living-dead case and the ordinary end of a public match: everybody walked away from a match
-that is deliberately kept running so anyone can rejoin, and nobody ever did. A desync pause is not
-abandonment and neither is a weekend, which is why an active seat spares the match under that
-window. The silent window drops the roster test, because an untimed match whose clients all died
-without a `leave` keeps its `active` rows forever; it follows the abandoned window unless it is set,
-so switching the abandoned window off keeps running matches forever. Both windows run from the
-match's last activity, and a player joining or rejoining the match counts as activity: it restarts
-them the same way a turn opening does.
+is the ordinary end of a public match: everybody walked away from a match that is deliberately
+kept running so anyone can rejoin, and nobody ever did. A desync pause is not abandonment and
+neither is a weekend, which is why an active seat spares the match under that window. The silent
+window drops the seat test, because an untimed match whose clients all died without a `leave` has
+no deadline to miss and keeps its `active` seats forever; it follows the abandoned window unless it
+is set, so switching the abandoned window off keeps running matches forever.
 
 The lobby window follows `RETENTION_DAYS` when it is unset: a server that keeps finished matches
 forever (`RETENTION_DAYS=0`) keeps its lobbies too, as it did before lobbies had a window of their
 own. A value that is set but not a whole number is refused at startup on Node; the Worker has no
 startup to refuse it at and treats it as unset, so a derived window keeps being derived.
+
+### Bug reports
 
 Bug reports have their own database and their own window, `BUG_REPORT_RETENTION_DAYS` (90 by
 default); collecting one deletes its archive from the blob store as well, because nothing cascades
@@ -928,9 +971,9 @@ dock a player plans against the dock the sealed turn grants.
   With another turn desynced as well, it announces again without comparing. The sweep re-runs the
   verdict too and announces only a difference it can see, which retries a re-announcement that
   failed. A match where nobody ever uploads stays paused indefinitely, and the escape is the
-  ordinary one: players leave. The match is not abandoned when the last active player goes (it
-  stays `running` so anybody can rejoin, with its turn clock stopped), and retention collects it
-  once it has been silent for long enough. The counting assumes one human per seat; see the
+  ordinary one: players leave. The match is not closed when the last active player goes (it
+  stays `running` so anybody can rejoin, with its turn clock stopped); it is abandoned, and
+  retention collects it once it has been silent for long enough. The counting assumes one human per seat; see the
   security model and
   [#453](https://github.com/kibertoad/chaos-overlords-new-chrome/issues/453).
 - **A host who never presses ready stalls an untimed match.** Only the host can kick, and without a

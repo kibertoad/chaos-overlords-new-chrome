@@ -241,7 +241,7 @@ export function defineStorageConformance(harness: StorageConformanceHarness): vo
       })
 
       expect(
-        await storage.matches.deleteInactive(['finished', 'abandoned', 'lobby'], cutoff, 100),
+        await storage.matches.deleteInactive(['finished', 'closed', 'lobby'], cutoff, 100),
       ).toBe(1)
       expect(await storage.matches.get(doomed.id)).toBeNull()
       expect(await storage.players.get(player.id)).toBeNull()
@@ -737,7 +737,7 @@ export function defineStorageConformance(harness: StorageConformanceHarness): vo
     it('stamps a settled verdict once and lists the confirmed turns still unstamped', async () => {
       const live = matchFixture({ status: 'running', currentTurn: 3 })
       const over = matchFixture({ status: 'finished', currentTurn: 2 })
-      const dead = matchFixture({ status: 'abandoned', currentTurn: 2 })
+      const dead = matchFixture({ status: 'closed', currentTurn: 2 })
       for (const match of [live, over, dead]) await storage.matches.create(match)
       const at = new Date('2026-03-01T12:00:00.000Z')
       await storage.turns.open(turnFixture(live, 1, { status: 'confirmed', settledAt: at }), [])

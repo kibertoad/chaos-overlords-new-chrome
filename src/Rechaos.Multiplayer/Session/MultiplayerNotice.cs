@@ -164,13 +164,14 @@ public abstract record MultiplayerNotice
     public sealed record MatchFinished : MultiplayerNotice;
 
     /// <summary>
-    /// The server gave up on the match.
+    /// The server closed the match: its host left the lobby before starting it.
     /// </summary>
     /// <remarks>
     /// As final as a finish and easier to miss: nobody is going to seal another turn, so a client
-    /// that did not act on this would wait out a match that has already stopped existing.
+    /// that did not act on this would wait out a match that has already stopped existing. A match
+    /// everybody has left after it started is not closed; it stays running so anyone can rejoin.
     /// </remarks>
-    public sealed record MatchAbandoned : MultiplayerNotice;
+    public sealed record MatchClosed : MultiplayerNotice;
 
     /// <summary>
     /// Which seats have said they are done with the open turn.

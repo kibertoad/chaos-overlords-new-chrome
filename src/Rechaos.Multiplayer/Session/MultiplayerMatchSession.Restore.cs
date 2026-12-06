@@ -89,9 +89,9 @@ public sealed partial class MultiplayerMatchSession
         // state is. See `_historyTurn`.
         _historyTurn = replayFromSeq == 0 ? 1 : _replay.State.Coordinator.Turn;
         var (view, snapshot) = await ReadViewAndLatestSnapshotAsync(cancellationToken).ConfigureAwait(false);
-        if (view.Status == MatchStatus.Abandoned)
+        if (view.Status == MatchStatus.Closed)
         {
-            _notices.Enqueue(new MultiplayerNotice.MatchAbandoned());
+            _notices.Enqueue(new MultiplayerNotice.MatchClosed());
             return false;
         }
         if (view.CurrentTurn < 1)
@@ -143,7 +143,7 @@ public sealed partial class MultiplayerMatchSession
             view = await ReadMatchViewAsync(cancellationToken).ConfigureAwait(false);
         }
         if (_replay.State.Outcome is not null
-            && view.Status is not (MatchStatus.Finished or MatchStatus.Abandoned))
+            && view.Status is not (MatchStatus.Finished or MatchStatus.Closed))
         {
             throw new MultiplayerProtocolException(
                 "the reconstructed match has ended while the server still reports it in progress");

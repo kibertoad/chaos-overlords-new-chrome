@@ -603,8 +603,8 @@ public enum MatchStatus
     Desynced,
     [JsonStringEnumMemberName("finished")]
     Finished,
-    [JsonStringEnumMemberName("abandoned")]
-    Abandoned
+    [JsonStringEnumMemberName("closed")]
+    Closed
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]

@@ -68,7 +68,7 @@ public sealed partial class ChaosGame
                 AdoptOwnProfile(seated.Membership.Player);
                 AdoptLobbySettings(seated.Membership.Match);
                 RememberOnlineMembership(seated.Membership);
-                if (seated.Membership.Match.Status is MatchStatus.Finished or MatchStatus.Abandoned)
+                if (seated.Membership.Match.Status is MatchStatus.Finished or MatchStatus.Closed)
                 {
                     CompleteOnlineRecovery();
                     EndOnlineMatch("THE SAVED ONLINE MATCH HAS ALREADY ENDED");
@@ -87,15 +87,15 @@ public sealed partial class ChaosGame
                 return;
             case LobbyNotice.Updated updated:
                 _online.Match = updated.Match;
-                // A host who leaves the lobby abandons the match. The poll carries that status
+                // A host who leaves the lobby closes the match. The poll carries that status
                 // back, and looking only for `Running` left the joiner's screen saying WAITING FOR
                 // THE HOST TO START THE MATCH for as long as they cared to wait. `Seated` already
                 // handles both terminal statuses; this is the same rule on the other notice.
                 if (_session is null
-                    && updated.Match.Status is MatchStatus.Abandoned or MatchStatus.Finished)
+                    && updated.Match.Status is MatchStatus.Closed or MatchStatus.Finished)
                 {
                     CompleteOnlineRecovery();
-                    EndOnlineMatch(updated.Match.Status == MatchStatus.Abandoned
+                    EndOnlineMatch(updated.Match.Status == MatchStatus.Closed
                         ? "THE HOST CLOSED THE LOBBY"
                         : "THE MATCH IS OVER");
                     return;
@@ -425,9 +425,9 @@ public sealed partial class ChaosGame
                 }
                 CompleteOnlineRecovery();
                 return;
-            case MultiplayerNotice.MatchAbandoned:
+            case MultiplayerNotice.MatchClosed:
                 _online.ConcludeMatch();
-                EndOnlineMatch("THE MATCH WAS ABANDONED");
+                EndOnlineMatch("THE HOST CLOSED THE LOBBY");
                 return;
             case MultiplayerNotice.Failed failed:
             {

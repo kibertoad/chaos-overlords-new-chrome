@@ -81,22 +81,23 @@ it('discards an orphan vote before a later prompt reuses the seat', async () => 
   }
 })
 
+const MIGRATIONS_FOLDER = resolve(import.meta.dirname, '../migrations/sqlite')
+const migrations = readdirSync(MIGRATIONS_FOLDER)
+  .filter((name) => name.endsWith('.sql'))
+  .sort()
+const run = (db: BetterSqlite3.Database, name: string) => {
+  for (const statement of readFileSync(join(MIGRATIONS_FOLDER, name), 'utf8').split(
+    '--> statement-breakpoint',
+  )) {
+    if (statement.trim() !== '') db.exec(statement)
+  }
+}
+
 /**
  * Events logged before `dedupe_key` existed are announcements a repeat must recognise, or the first
  * repeat after the upgrade logs them a second time. The earliest copy of each fact takes the key.
  */
 it('keys the announcements logged before the dedupe column existed', () => {
-  const folder = resolve(import.meta.dirname, '../migrations/sqlite')
-  const migrations = readdirSync(folder)
-    .filter((name) => name.endsWith('.sql'))
-    .sort()
-  const run = (db: BetterSqlite3.Database, name: string) => {
-    for (const statement of readFileSync(join(folder, name), 'utf8').split(
-      '--> statement-breakpoint',
-    )) {
-      if (statement.trim() !== '') db.exec(statement)
-    }
-  }
   const db = new BetterSqlite3(':memory:')
   try {
     const upgrade = migrations.findIndex((name) => name.startsWith('0006_'))
@@ -127,6 +128,50 @@ it('keys the announcements logged before the dedupe column existed', () => {
       { seq: 4, key: null },
       { seq: 5, key: null },
       { seq: 6, key: 'match.statusChanged:finished' },
+    ])
+  } finally {
+    db.close()
+  }
+})
+
+/**
+ * A lobby its host left was stored as `abandoned` before the status was renamed `closed`. The row
+ * and its logged status event are renamed with it, or a client catching up on the lobby's event log
+ * would meet a status it no longer parses. Nothing else is touched.
+ */
+it('renames the stored abandoned lobbies to closed', () => {
+  const db = new BetterSqlite3(':memory:')
+  try {
+    const upgrade = migrations.findIndex((name) => name.startsWith('0007_'))
+    for (const name of migrations.slice(0, upgrade)) run(db, name)
+    const insertMatch = db.prepare(
+      `insert into matches (id, status, name, visibility, max_players, settings, host_player_id,
+        join_code, created_at, updated_at)
+        values (?, ?, ?, 'private', 2, '{}', 'h', ?, 0, 0)`,
+    )
+    insertMatch.run('gone', 'abandoned', 'gone', 'CODE0001')
+    insertMatch.run('live', 'running', 'live', 'CODE0002')
+    const insert = db.prepare(
+      'insert into match_events (match_id, seq, type, payload, created_at) values (?, ?, ?, ?, 0)',
+    )
+    insert.run('gone', 1, 'match.statusChanged', JSON.stringify({ status: 'abandoned' }))
+    insert.run('live', 1, 'match.statusChanged', JSON.stringify({ status: 'desynced' }))
+    insert.run('live', 2, 'turn.opened', JSON.stringify({ turn: 3, deadlineAt: null }))
+    for (const name of migrations.slice(upgrade)) run(db, name)
+
+    expect(db.prepare('select id, status from matches order by id').all()).toEqual([
+      { id: 'gone', status: 'closed' },
+      { id: 'live', status: 'running' },
+    ])
+    const payloads = (
+      db.prepare('select payload from match_events order by match_id, seq').all() as Array<{
+        payload: string
+      }>
+    ).map((row) => JSON.parse(row.payload))
+    expect(payloads).toEqual([
+      { status: 'closed' },
+      { status: 'desynced' },
+      { turn: 3, deadlineAt: null },
     ])
   } finally {
     db.close()

@@ -846,22 +846,22 @@ public sealed partial class MultiplayerSessionTests
     }
 
     /// <summary>
-    /// An abandoned match is reported, not waited out.
+    /// A closed match is reported, not waited out.
     /// </summary>
     /// <remarks>
     /// As final as a finish and easier to miss. A client watching only for <c>finished</c> would sit
     /// there holding a countdown for a turn nobody is ever going to seal.
     /// </remarks>
     [Fact]
-    public async Task ReportsAMatchTheServerHasGivenUpOn()
+    public async Task ReportsAMatchTheServerHasClosed()
     {
         var (session, server, http) = Running();
         using var _ = http;
         await using var __ = session;
 
-        server.Events.Write(Frame(8, "match.statusChanged", """{"status":"abandoned"}"""));
+        server.Events.Write(Frame(8, "match.statusChanged", """{"status":"closed"}"""));
 
-        await WaitFor<MultiplayerNotice.MatchAbandoned>(session);
+        await WaitFor<MultiplayerNotice.MatchClosed>(session);
     }
 
     /// <summary>
