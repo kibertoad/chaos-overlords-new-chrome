@@ -692,7 +692,7 @@ export class LobbyService {
     const now = this.deps.clock.now()
     if (match.status === 'lobby') {
       if (target.id === match.hostPlayerId) {
-        await this.abandon(match, now)
+        await this.close(match, now)
         return
       }
       // `match.status` was read at authentication, so the host's `start` may have landed since. A
@@ -897,16 +897,21 @@ export class LobbyService {
     }
   }
 
-  private async abandon(match: Match, now: Date): Promise<void> {
+  /**
+   * The host left a lobby before starting it: nobody can start it any more, so it is `closed` for
+   * everyone seated in it. A match that has started never ends this way; one everybody has left
+   * stays `running` so anyone can rejoin, until retention collects it.
+   */
+  private async close(match: Match, now: Date): Promise<void> {
     const changed = await this.deps.storage.matches.transition(
       match.id,
       ['lobby', 'running', 'desynced'],
-      { status: 'abandoned', updatedAt: now },
+      { status: 'closed', updatedAt: now },
     )
     if (changed) {
       await this.publisher.publish(match.id, {
         type: 'match.statusChanged',
-        payload: { status: 'abandoned' },
+        payload: { status: 'closed' },
       })
     }
   }

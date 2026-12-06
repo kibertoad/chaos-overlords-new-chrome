@@ -48,7 +48,7 @@ describe('retention windows', () => {
     const lobby = await openLobby()
     const finished = await openLobby()
     await h.kernel.lobby.leave(await h.principalOf(finished.token))
-    expect(h.storage.statusOf(finished.match.id)).toBe('abandoned')
+    expect(h.storage.statusOf(finished.match.id)).toBe('closed')
 
     const keepLobbies = retentionWith({ lobbyMaxAgeMs: 0, finishedMaxAgeMs: DAY_MS })
     h.clock.advance(365 * DAY_MS)

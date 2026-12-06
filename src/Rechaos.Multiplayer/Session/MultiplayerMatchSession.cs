@@ -827,8 +827,8 @@ public sealed partial class MultiplayerMatchSession : IAsyncDisposable
             case MatchStatus.Finished:
                 _notices.Enqueue(new MultiplayerNotice.MatchFinished());
                 return;
-            case MatchStatus.Abandoned:
-                _notices.Enqueue(new MultiplayerNotice.MatchAbandoned());
+            case MatchStatus.Closed:
+                _notices.Enqueue(new MultiplayerNotice.MatchClosed());
                 return;
             default:
                 // Lobby, running and desynced are states the match view already describes, and the

@@ -812,7 +812,7 @@ describe('absent seats, departures and the repair sweeps', () => {
 
   it('collects matches past their retention age, and never a live one', async () => {
     const { host } = await h.startedMatch()
-    const abandoned = await h.kernel.lobby.createMatch({
+    const closed = await h.kernel.lobby.createMatch({
       settings: {
         name: 'empty',
         maxPlayers: 2,
@@ -822,13 +822,13 @@ describe('absent seats, departures and the repair sweeps', () => {
       },
       hostDisplayName: 'Nobody',
     })
-    await h.kernel.lobby.leave(await h.principalOf(abandoned.token))
-    expect(h.storage.statusOf(abandoned.match.id)).toBe('abandoned')
+    await h.kernel.lobby.leave(await h.principalOf(closed.token))
+    expect(h.storage.statusOf(closed.match.id)).toBe('closed')
 
     expect(await h.kernel.retention.collect()).toBe(0)
     h.clock.advance(DEFAULT_RETENTION.finishedMaxAgeMs + 1)
     expect(await h.kernel.retention.collect()).toBe(1)
-    expect(h.storage.statusOf(abandoned.match.id)).toBeUndefined()
+    expect(h.storage.statusOf(closed.match.id)).toBeUndefined()
     expect(h.storage.statusOf(host.match.id)).toBe('running')
   })
 
@@ -887,7 +887,7 @@ describe('absent seats, departures and the repair sweeps', () => {
     })
   })
 
-  it('a host leaving the lobby abandons it; a guest leaving frees the seat', async () => {
+  it('a host leaving the lobby closes it; a guest leaving frees the seat', async () => {
     const created = await h.kernel.lobby.createMatch({
       settings: {
         name: 'x',
@@ -903,7 +903,7 @@ describe('absent seats, departures and the repair sweeps', () => {
     expect((await h.kernel.query.listPublicLobbies(10))[0]?.playerCount).toBe(1)
     await h.kernel.lobby.join({ joinCode: created.joinCode, displayName: 'G2' })
     await h.kernel.lobby.leave(await h.principalOf(created.token))
-    expect(h.storage.statusOf(created.match.id)).toBe('abandoned')
+    expect(h.storage.statusOf(created.match.id)).toBe('closed')
     expect(await h.kernel.query.listPublicLobbies(10)).toEqual([])
   })
 

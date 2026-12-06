@@ -70,9 +70,9 @@ DATABASE_URL=postgres://chaos:chaos@localhost:5432/chaos pnpm --filter @chaos-ov
 | `RATE_LIMIT_PER_MINUTE` | `120` | Unauthenticated calls (handshake, browse, create, join) per client address per minute. Every per-minute budget is at least `1`: `0` is refused at startup rather than admitting one call a minute. |
 | `MEMBER_RATE_LIMIT_PER_MINUTE` | `240` | Authenticated calls per player per minute. |
 | `UPLOAD_RATE_LIMIT_PER_MINUTE` | `10` | Snapshot uploads per player per minute (a snapshot can be a megabyte). |
-| `RETENTION_DAYS` | `14` | Delete finished and abandoned matches untouched for this long, with everything they own (players, turns, orders, snapshots, events). `0` keeps them forever. |
+| `RETENTION_DAYS` | `14` | Delete `finished` matches, and `closed` lobbies (the host left before starting), untouched for this long, with everything they own (players, turns, orders, snapshots, events). `0` keeps them forever. |
 | `LOBBY_RETENTION_DAYS` | `3`, or `0` when `RETENTION_DAYS=0` | Delete a lobby that was never started once it is this old (counted from creation or its last settings change). `0` keeps them forever. |
-| `ABANDONED_RETENTION_DAYS` | `30` | Delete a still-`running` match nobody is in any more once it has been silent this long; a player joining or rejoining restarts the count. This is how most public matches actually end, and nothing else collects one. `0` keeps them forever. |
+| `ABANDONED_RETENTION_DAYS` | `30` | Delete an abandoned match — still `running` or `desynced`, but with no `active` player left in it — once it has been silent this long; a player joining or rejoining restarts the count. This is how most public matches actually end, and nothing else collects one. `0` keeps them forever. |
 | `SILENT_RETENTION_DAYS` | 3 × `ABANDONED_RETENTION_DAYS` | Delete a `running` match even though players are still seated in it, once nothing has happened in it for this long; a join or rejoin counts as something. That is an untimed match whose clients all died without leaving. `0` keeps them forever. |
 | `RETENTION_BATCH_SIZE` | `10` (SQLite), `50` (Postgres) | Matches each retention window deletes per cleanup pass. Smaller keeps one pass short on a synchronous SQLite driver. |
 | `RETENTION_INTERVAL_MS` | `60000` | How often the cleanup job runs: match retention, then bug report retention. At least `1000`. |
@@ -93,6 +93,24 @@ DATABASE_URL=postgres://chaos:chaos@localhost:5432/chaos pnpm --filter @chaos-ov
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 
 Put TLS in front of it (Caddy, nginx, a tunnel): player tokens are bearer credentials.
+
+### How long matches are kept
+
+With the defaults, the server deletes:
+
+- a lobby nobody started 3 days after it was created or its settings last changed;
+- a `finished` match, or a lobby its host left before starting it (status `closed`), 14 days after
+  its last activity;
+- an abandoned match — one that started but has no `active` player left in it — 30 days after its
+  last activity;
+- any started match in which nothing has happened for 90 days, even if players are still seated
+  in it.
+
+A match's last activity is the last time a turn opened, its status changed, or a player joined or
+rejoined it, so a match that is still being played is never deleted. Deleting a match deletes
+everything it owns, and nothing is archived. The variables above change each window; `0` keeps
+that kind of match forever. The full rules are in
+[docs/MULTIPLAYER.md](../docs/MULTIPLAYER.md#retention).
 
 ### Several instances
 

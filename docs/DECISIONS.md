@@ -17,6 +17,7 @@ Generated from the `##` headings of this file by `node tools/update-doc-indexes.
 <!-- doc-index:begin decision-index -->
 | Date | Decision |
 |---|---|
+| 2026-12-06 | [Call a lobby its host left closed, not abandoned](#2026-12-06--call-a-lobby-its-host-left-closed-not-abandoned) |
 | 2026-11-16 | [Import the assets straight from GOG's installer](#2026-11-16--import-the-assets-straight-from-gogs-installer) |
 | 2026-10-07 | [Draw the game's own controls in place of the Windows controls](#2026-10-07--draw-the-games-own-controls-in-place-of-the-windows-controls) |
 | 2026-10-07 | [Import the assets on first start on macOS and Linux](#2026-10-07--import-the-assets-on-first-start-on-macos-and-linux) |
@@ -53,6 +54,29 @@ Generated from the `##` headings of this file by `node tools/update-doc-indexes.
 | 2026-09-10 | [Save compatibility scope](#2026-09-10--save-compatibility-scope) |
 | 2026-09-10 | [Networking scope](#2026-09-10--networking-scope) |
 <!-- doc-index:end -->
+
+## 2026-12-06 — Call a lobby its host left closed, not abandoned
+
+- Decision: the match status a host leaving their lobby sets is renamed from
+  `abandoned` to `closed`. The game tells the other players THE HOST CLOSED
+  THE LOBBY, as it already did when it saw the status through the lobby poll.
+- Reason: "abandoned" already named something else. The retention window
+  `ABANDONED_RETENTION_DAYS` and the `match_abandoned` rejoin refusal are
+  about a match that started and that every player has since left, which
+  keeps the status `running` so anyone can rejoin. The two meanings made the
+  retention settings hard to read: `RETENTION_DAYS` deleted "abandoned"
+  matches while `ABANDONED_RETENTION_DAYS` deleted different ones. Now
+  abandoned only ever means a started match with no active player, and
+  `closed` can only happen to a lobby.
+- Stored rows: a migration renames the status in the `matches` table and in
+  the logged `match.statusChanged` events, on SQLite, D1 and Postgres, so a
+  client catching up on an old lobby's event log can still parse it.
+- Retention is unchanged: `closed` lobbies are deleted with `finished`
+  matches, 14 days after their last activity by default. The windows are
+  documented in [MULTIPLAYER.md](MULTIPLAYER.md#retention).
+- Status: implemented and tested; protocol version 29, session version
+  unchanged, since no match a client resumes is affected: a closed lobby was
+  never started.
 
 ## 2026-11-16 — Import the assets straight from GOG's installer
 
